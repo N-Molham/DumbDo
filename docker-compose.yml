@@ -16,6 +16,8 @@ services:
     environment:
       - DUMBDO_PIN=${DUMBDO_PIN-}
       - DUMBDO_SITE_TITLE=DumbDo
+      # (Optional) reverse-proxy SSO header carrying the PIN value (default X-Dumbdo-Pin)
+      # - DUMBDO_AUTH_HEADER=X-Dumbdo-Pin
       # (Optional) Restrict origins - ex: https://subdomain.domain.tld,https://auth.proxy.tld,http://internalip:port' (default is '*')
       # - ALLOWED_ORIGINS=http://localhost:3000
       # - NODE_ENV=development # default production (development allows all origins)
