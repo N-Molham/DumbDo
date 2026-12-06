@@ -1,4 +1,4 @@
-const CACHE_NAME = "DUMBDO_PWA_CACHE_V2";
+const CACHE_NAME = "DUMBDO_PWA_CACHE_V3";
 const ASSETS_TO_CACHE = [];
 
 const preload = async () => {

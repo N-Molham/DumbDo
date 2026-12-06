@@ -60,14 +60,28 @@
         
         <main>
             <form id="todoForm" class="todo-form">
-                <input 
-                    type="text" 
-                    id="todoInput" 
-                    placeholder="What needs to be done?"
-                    required
-                >
+                <div class="input-wrap">
+                    <input
+                        type="text"
+                        id="todoInput"
+                        placeholder="What needs to be done?"
+                        autocomplete="off"
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-controls="suggestions"
+                        aria-expanded="false"
+                        required
+                    >
+                    <div id="suggestions" class="suggestions" role="listbox" aria-label="Previously completed tasks" hidden></div>
+                </div>
                 <div class="button-group">
                     <button type="submit">Add</button>
+                    <button type="button" id="undoBtn" class="undo-btn" aria-label="Undo last change" title="Undo (Ctrl+Z)" disabled>
+                        <svg viewBox="0 0 24 24" width="16" height="16">
+                            <path d="M9 14 4 9l5-5"></path>
+                            <path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>
+                        </svg>
+                    </button>
                     <button type="button" id="clearCompleted" class="clear-btn" aria-label="Delete completed tasks">
                         <svg viewBox="0 0 24 24" width="16" height="16">
                             <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>

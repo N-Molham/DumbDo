@@ -15,6 +15,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pinInputs = [...document.querySelectorAll('.pin-input')];
     const pinError = document.getElementById('pinError');
     const clearCompletedBtn = document.getElementById('clearCompleted');
+    const undoBtn = document.getElementById('undoBtn');
+    const suggestionsEl = document.getElementById('suggestions');
     const listSelector = document.getElementById('listSelector');
     const renameListBtn = document.getElementById('renameList');
     const deleteListBtn = document.getElementById('deleteList');
@@ -67,6 +69,56 @@ document.addEventListener('DOMContentLoaded', () => {
     // State
     let todos = {};
     let currentList = 'List 1';
+
+    // ---------- Undo stack ----------
+    // Snapshot the whole todos object before every mutation. Cheap here:
+    // the dataset is a handful of small lists.
+    const UNDO_LIMIT = 50;
+    let undoStack = [];
+
+    function pushUndo(label) {
+        undoStack.push({ label, state: JSON.parse(JSON.stringify(todos)) });
+        if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+        updateUndoButton();
+    }
+
+    function updateUndoButton() {
+        if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+    }
+
+    async function undo() {
+        const entry = undoStack.pop();
+        updateUndoButton();
+        if (!entry) {
+            toastManager.show('Nothing to undo');
+            return;
+        }
+        todos = entry.state;
+        if (!todos[currentList]) {
+            currentList = Object.keys(todos).sort((a, b) => {
+                if (a === 'List 1') return -1;
+                if (b === 'List 1') return 1;
+                return a.localeCompare(b);
+            })[0] || 'List 1';
+        }
+        updateListSelector();
+        renderTodos();
+        saveTodos();
+        toastManager.show(`Undid: ${entry.label}`);
+    }
+
+    if (undoBtn) undoBtn.addEventListener('click', undo);
+
+    document.addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return;
+        if (e.key.toLowerCase() !== 'z') return;
+        const t = e.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        e.preventDefault();
+        undo();
+    });
+
+    updateUndoButton();
 
     // List Management
     function initializeLists(data) {
@@ -168,6 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function addNewList() {
+        pushUndo('add list');
         const listCount = Object.keys(todos).length + 1;
         const newListId = `List ${listCount}`;
         todos[newListId] = [];
@@ -181,6 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function renameCurrentList() {
         const newName = prompt('Enter new list name:', currentList);
         if (newName && newName.trim() && newName !== currentList && !todos[newName]) {
+            pushUndo('rename list');
             const oldName = currentList;
             const oldTodos = { ...todos };  // Keep a full backup
             
@@ -214,6 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (confirm(`Are you sure you want to delete "${listId}" and all its tasks?`)) {
+            pushUndo('delete list');
             const oldTodos = { ...todos };
             try {
                 // Remove the list
@@ -340,6 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
         checkboxWrapper.addEventListener('click', (e) => {
             // Only trigger if clicking the wrapper (not the checkbox directly)
             if (e.target === checkboxWrapper) {
+                pushUndo(todo.completed ? 'uncomplete task' : 'complete task');
                 checkbox.checked = !checkbox.checked;
                 todo.completed = checkbox.checked;
                 renderTodos();
@@ -349,6 +405,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         
         checkbox.addEventListener('change', () => {
+            pushUndo(checkbox.checked ? 'complete task' : 'uncomplete task');
             todo.completed = checkbox.checked;
             renderTodos();
             saveTodos();
@@ -372,6 +429,7 @@ document.addEventListener('DOMContentLoaded', () => {
             function saveEdit() {
                 const newText = input.value.trim();
                 if (newText && newText !== todo.text) {
+                    pushUndo('edit task');
                     todo.text = newText;
                     renderTodos();
                     saveTodos();
@@ -397,6 +455,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const deleteBtn = li.querySelector('.delete-btn');
         deleteBtn.addEventListener('click', () => {
             if (confirm(`Are you sure you want to delete "${todo.text}"?`)) {
+                pushUndo('delete task');
                 li.remove();
                 todos[currentList] = todos[currentList].filter(t => t !== todo);
                 saveTodos();
@@ -407,6 +466,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Add drag and drop event listeners for non-completed items
         if (!todo.completed) {
             li.addEventListener('dragstart', (e) => {
+                pushUndo('reorder tasks');
                 e.dataTransfer.setData('text/plain', todo.text);
                 li.classList.add('dragging');
                 // Set a custom drag image (optional)
@@ -457,6 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let orderChanged = false;
 
             const startTouchDrag = () => {
+                pushUndo('reorder tasks');
                 touchDragActive = true;
                 li.classList.add('dragging');
                 if (navigator.vibrate) navigator.vibrate(10);
@@ -575,6 +636,127 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // ---------- Fuzzy restore suggestions ----------
+    // While typing a new task, offer previously completed tasks from the
+    // current list that fuzzy-match, so the user restores instead of
+    // creating a near-duplicate entry.
+    let suggestionMatches = [];
+    let suggestionIndex = -1;
+
+    function escapeHtml(s) {
+        return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function fuzzyScore(query, text) {
+        const q = query.toLowerCase();
+        const t = text.toLowerCase();
+        const idx = t.indexOf(q);
+        if (idx === 0) return 100;
+        if (idx > 0) return 80 - Math.min(idx, 20);
+        // subsequence match: all query chars in order
+        let ti = 0;
+        let first = -1;
+        for (const ch of q) {
+            const p = t.indexOf(ch, ti);
+            if (p === -1) return -1;
+            if (first < 0) first = p;
+            ti = p + 1;
+        }
+        return 40 - Math.min(first, 20);
+    }
+
+    function updateSuggestions() {
+        const query = todoInput.value.trim();
+        if (query.length < 2) return hideSuggestions();
+
+        const activeTexts = new Set((todos[currentList] || [])
+            .filter(t => !t.completed)
+            .map(t => t.text.toLowerCase()));
+
+        suggestionMatches = (todos[currentList] || [])
+            .filter(t => t.completed)
+            .map(todo => ({ todo, score: fuzzyScore(query, todo.text) }))
+            .filter(m => m.score > 0 && !activeTexts.has(m.todo.text.toLowerCase()))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 5)
+            .map(m => m.todo);
+
+        if (!suggestionMatches.length) return hideSuggestions();
+
+        suggestionIndex = -1;
+        suggestionsEl.innerHTML = suggestionMatches.map((todo, i) =>
+            `<div class="suggestion-item" role="option" id="suggestion-${i}" data-idx="${i}">
+                <span>${escapeHtml(todo.text)}</span>
+                <span class="suggestion-hint">restore</span>
+            </div>`
+        ).join('');
+        suggestionsEl.hidden = false;
+        todoInput.setAttribute('aria-expanded', 'true');
+    }
+
+    function hideSuggestions() {
+        suggestionMatches = [];
+        suggestionIndex = -1;
+        suggestionsEl.hidden = true;
+        suggestionsEl.innerHTML = '';
+        todoInput.setAttribute('aria-expanded', 'false');
+    }
+
+    function highlightSuggestion(nextIndex) {
+        const items = suggestionsEl.querySelectorAll('.suggestion-item');
+        items.forEach(el => el.classList.remove('active'));
+        suggestionIndex = nextIndex;
+        if (nextIndex >= 0 && items[nextIndex]) {
+            items[nextIndex].classList.add('active');
+            items[nextIndex].scrollIntoView({ block: 'nearest' });
+            todoInput.setAttribute('aria-activedescendant', `suggestion-${nextIndex}`);
+        } else {
+            todoInput.removeAttribute('aria-activedescendant');
+        }
+    }
+
+    function selectSuggestion(i) {
+        const todo = suggestionMatches[i];
+        if (!todo) return;
+        pushUndo('restore task');
+        todo.completed = false;
+        hideSuggestions();
+        todoInput.value = '';
+        renderTodos();
+        saveTodos();
+        toastManager.show('Task restored');
+    }
+
+    todoInput.addEventListener('input', updateSuggestions);
+    todoInput.addEventListener('focus', updateSuggestions);
+
+    todoInput.addEventListener('keydown', (e) => {
+        if (suggestionsEl.hidden) return;
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            highlightSuggestion((suggestionIndex + 1) % suggestionMatches.length);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const next = suggestionIndex <= 0 ? suggestionMatches.length - 1 : suggestionIndex - 1;
+            highlightSuggestion(next);
+        } else if (e.key === 'Enter') {
+            if (suggestionIndex >= 0) {
+                e.preventDefault();
+                selectSuggestion(suggestionIndex);
+            }
+        } else if (e.key === 'Escape') {
+            hideSuggestions();
+        }
+    });
+
+    // Keep focus in the input while clicking a suggestion
+    suggestionsEl.addEventListener('mousedown', (e) => e.preventDefault());
+    suggestionsEl.addEventListener('click', (e) => {
+        const item = e.target.closest('.suggestion-item');
+        if (item) selectSuggestion(Number(item.dataset.idx));
+    });
+    todoInput.addEventListener('blur', () => setTimeout(hideSuggestions, 100));
+
     // Event Listeners
     todoForm.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -582,10 +764,12 @@ document.addEventListener('DOMContentLoaded', () => {
         
         if (text) {
             const todo = { text, completed: false };
+            pushUndo('add task');
             todos[currentList].push(todo);
             renderTodos();
             saveTodos();
             todoInput.value = '';
+            hideSuggestions();
             toastManager.show('Task added');
         }
     });
@@ -601,6 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         if (confirm(`Are you sure you want to delete ${completedCount} completed task${completedCount === 1 ? '' : 's'}?`)) {
+            pushUndo('clear completed');
             todos[currentList] = currentTodos.filter(todo => !todo.completed);
             renderTodos();
             saveTodos();

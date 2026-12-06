@@ -132,11 +132,97 @@ button:hover {
     background: rgba(255,68,68,0.1);
 }
 
+.undo-btn {
+    background: transparent;
+    padding: 0.5rem;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+}
+
+.undo-btn svg {
+    stroke: var(--text);
+    stroke-width: 2;
+    fill: none;
+}
+
+.undo-btn:hover:not(:disabled) {
+    background: rgba(33, 150, 243, 0.1);
+    border-color: var(--primary);
+}
+
+.undo-btn:hover:not(:disabled) svg {
+    stroke: var(--primary);
+}
+
+.undo-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .todo-form {
     display: flex;
     gap: 0.5rem;
     margin-bottom: 2rem;
     justify-content: center;
+}
+
+.input-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    max-width: 400px;
+}
+
+.input-wrap input {
+    width: 100%;
+    max-width: none;
+}
+
+.suggestions {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: var(--container);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 50;
+    text-align: left;
+}
+
+.suggestion-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.suggestion-item.active,
+.suggestion-item:hover {
+    background: rgba(33, 150, 243, 0.12);
+}
+
+.suggestion-item .suggestion-hint {
+    font-size: 0.75rem;
+    opacity: 0.6;
+    flex: none;
+}
+
+.suggestion-item mark {
+    background: transparent;
+    color: var(--primary);
+    font-weight: 600;
 }
 
 input {
@@ -373,6 +459,12 @@ input:focus {
     }
 
     .todo-form input {
+        flex: none;
+        width: 100%;
+        max-width: 400px;
+    }
+
+    .todo-form .input-wrap {
         flex: none;
         width: 100%;
         max-width: 400px;
@@ -823,6 +915,7 @@ input:focus {
 
     .todo-item .delete-btn,
     .clear-btn,
+    .undo-btn,
     .button-group button[type="submit"] {
         min-width: 44px;
         min-height: 44px;
