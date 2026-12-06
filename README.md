@@ -56,23 +56,42 @@ DUMBDO_PIN=1234 ./dumbdo
 
 ### Using Docker
 
-1. Pull from GHCR (recommended)
+1. Build and run from this repo (recommended for a self-hosted checkout —
+   rebuilds pick up local changes, no registry needed)
 ```bash
-docker pull ghcr.io/n-molham/dumbdo:latest
-docker run -p 3000:3000 -v $(pwd)/data:/app/data ghcr.io/n-molham/dumbdo:latest
+docker compose up -d --build
 ```
 
-2. Or build locally
+If the repo is mounted at `/dumbdo` on the host, point the stack there:
 ```bash
+cd /dumbdo
+docker compose up -d --build
+```
+
+2. Run the published image instead (built by the GitHub workflow)
+```bash
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+3. Plain docker
+```bash
+# local build
 docker build -t dumbdo .
 docker run -p 3000:3000 -v $(pwd)/data:/app/data dumbdo
+
+# published image
+docker pull ghcr.io/n-molham/dumbdo:latest
+docker run -p 3000:3000 -v $(pwd)/data:/app/data ghcr.io/n-molham/dumbdo:latest
 ```
 
 3. Docker Compose
 ```yaml
 services:
   dumbdo:
-    image: ghcr.io/n-molham/dumbdo:latest
+    # local source build (default in docker-compose.yml)
+    build:
+      context: .
+    image: dumbdo:local
     container_name: dumbdo
     restart: unless-stopped
     ports:
@@ -85,13 +104,9 @@ services:
       # (Optional) Restrict origins - ex: https://subdomain.domain.tld,https://auth.proxy.tld,http://internalip:port' (default is '*')
       # - ALLOWED_ORIGINS=http://localhost:3000
       # - NODE_ENV=development # default production (development allows all origins)
-    #healthcheck:
-    #  test: wget -qO- http://127.0.0.1:3000/health
-    #  start_period: 20s
-    #  interval: 20s
-    #  timeout: 5s
-    #  retries: 3
 ```
+
+To run the GHCR image instead, use `docker-compose.ghcr.yml` (same service, `image:` only, no `build:`). The GitHub workflow stays available for publishing: trigger it manually from the Actions tab when you want a registry image.
 ## Storage
 
 Todos are stored in a JSON file at `app/data/todos.json`. The file is automatically created when you first run the application. 

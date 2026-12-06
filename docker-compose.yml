@@ -1,8 +1,12 @@
 services:
   dumbdo:
-    # To run a locally built image instead of the published one:
-    # build: .
-    image: ghcr.io/n-molham/dumbdo:latest
+    # Build straight from this repo (e.g. when the repo is mounted at
+    # /dumbdo on the host). Use docker-compose.ghcr.yml instead to run the
+    # image published by the GitHub workflow.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dumbdo:local
     container_name: dumbdo
     restart: unless-stopped
     ports:
