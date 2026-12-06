@@ -28,12 +28,29 @@ Every change to the todo data is snapshotted before it is applied (add, complete
 
 Note: the stack is per browser session. Undo restores the data snapshot and immediately saves it, so it also reverts the change on every other device.
 
+## SSO / reverse-proxy auto-login
+
+If an SSO gateway fronts the app, it can pass the PIN in a header so authenticated users skip the PIN screen:
+
+```yaml
+environment:
+  - DUMBDO_PIN=1234
+  - DUMBDO_AUTH_HEADER=X-Dumbdo-Pin   # default
+```
+
+Configure the proxy to set that header to the PIN value on every request to the app. When the header matches `DUMBDO_PIN`, the request counts as authenticated (cookie, `X-Pin` header and the proxy header are accepted; the cookie wins if both are present).
+
+- The proxy must **overwrite** the header, not append, and should strip any client-supplied copy.
+- Direct/LAN access is unaffected: no header there means the normal PIN prompt.
+- Only the PIN value itself grants access, so a spoofed header needs the PIN anyway.
+
 ## Environment Variables
 
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | PORT | The port number the server will listen on | 3000 | No |
 | DUMBDO_PIN | PIN protection for accessing todos (4-10 digits) | - | No |
+| DUMBDO_AUTH_HEADER | Request header a reverse proxy can use to pass the PIN (SSO auto-login) | X-Dumbdo-Pin | No |
 | SINGLE_LIST | Show a single List of ToDos (without the selector) | false | No |
 
 ## Quick Start

@@ -31,6 +31,9 @@ var (
 	singleList = os.Getenv("SINGLE_LIST") == "true"
 	// Original Express code treats an unset NODE_ENV as "not production"
 	nodeEnv = os.Getenv("NODE_ENV")
+	// Reverse proxies (SSO gateways) can inject the PIN as an auth header;
+	// requests carrying a valid value are treated as already authenticated.
+	authHeader = envOr("DUMBDO_AUTH_HEADER", "X-Dumbdo-Pin")
 
 	publicDir = "public"
 	dataDir   = "data"
@@ -519,17 +522,27 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// providedPin extracts the PIN from, in order: the DUMBDO_PIN cookie, the
+// X-Pin header, then the proxy auth header (e.g. set by an SSO gateway).
+func providedPin(r *http.Request) string {
+	if c, err := r.Cookie("DUMBDO_PIN"); err == nil && c.Value != "" {
+		return c.Value
+	}
+	if v := r.Header.Get("X-Pin"); v != "" {
+		return v
+	}
+	if authHeader != "" {
+		if v := r.Header.Get(authHeader); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 // pinMiddleware protects everything registered after it.
 func pinMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		provided := ""
-		if c, err := r.Cookie("DUMBDO_PIN"); err == nil {
-			provided = c.Value
-		}
-		if provided == "" {
-			provided = r.Header.Get("X-Pin")
-		}
-		if isValidPin(provided) {
+		if isValidPin(providedPin(r)) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -559,14 +572,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleLogin(w http.ResponseWriter, r *http.Request) {
-	provided := ""
-	if c, err := r.Cookie("DUMBDO_PIN"); err == nil {
-		provided = c.Value
-	}
-	if provided == "" {
-		provided = r.Header.Get("X-Pin")
-	}
-	if isValidPin(provided) {
+	if isValidPin(providedPin(r)) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -715,6 +721,9 @@ func main() {
 
 	log.Printf("DumbDo server running at http://localhost:%s", port)
 	log.Println("PIN protection:", map[bool]string{true: "enabled", false: "disabled"}[pin != ""])
+	if pin != "" {
+		log.Printf("Proxy PIN header accepted: %s", authHeader)
+	}
 
 	server := &http.Server{
 		Addr:              ":" + port,
