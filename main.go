@@ -65,6 +65,9 @@ func setupOrigins() {
 		nodeEnvForCors = "production" // cors.js default
 	}
 	allowed := os.Getenv("ALLOWED_ORIGINS")
+	if allowed == "" {
+		allowed = "*" // parity with the original default
+	}
 	switch {
 	case nodeEnvForCors == "development" || allowed == "*":
 		allOrigins = true
@@ -411,6 +414,7 @@ func buildManifests() {
 
 func jsonBody(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	w.Write(body)
 }
@@ -428,6 +432,10 @@ func sendFile(w http.ResponseWriter, path string, cacheMaxAge int) {
 	}
 	if cacheMaxAge > 0 {
 		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", cacheMaxAge))
+	} else {
+		// Revalidate on every load: deploys must reach clients without a
+		// hard refresh (ETag/Last-Modified still produce cheap 304s).
+		w.Header().Set("Cache-Control", "no-cache")
 	}
 	if ct := mime.TypeByExtension(filepath.Ext(path)); ct != "" {
 		w.Header().Set("Content-Type", ct)
@@ -569,8 +577,9 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	jsonValue(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// protectedStatic serves everything else under public/ (parity with
-// express.static, with the 1h max-age the original runtime added).
+// protectedStatic serves everything else under public/. Images may be cached
+// for an hour; scripts/styles/documents must revalidate so deployments are
+// picked up automatically.
 func protectedStatic(w http.ResponseWriter, r *http.Request) {
 	upath := r.URL.Path
 	if strings.HasSuffix(upath, "/") {
@@ -581,7 +590,12 @@ func protectedStatic(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	switch strings.ToLower(filepath.Ext(upath)) {
+	case ".png", ".ico", ".svg":
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	default:
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	http.ServeFile(w, r, filepath.Join(publicDir, filepath.Clean(upath)))
 }
 
