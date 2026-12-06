@@ -14,6 +14,19 @@ A stupidly simple todo list application that just works. No complex database, no
 - 🚀 Fast and lightweight
 - 🔒 PIN protection (4-10 digits if enabled)
 - 🌐 PWA Support
+- ↩️ Undo — toolbar button or `Ctrl/Cmd+Z`, 50 steps, covers add, complete, edit, delete, clear, reorder and list changes
+- 🔎 Fuzzy restore — typing a task fuzzy-matches completed tasks in the current list; picking one restores it instead of creating a duplicate
+- 👆 Touch drag-reorder — long-press a task, then drag
+
+## Undo
+
+Every change to the todo data is snapshotted before it is applied (add, complete/uncomplete, edit text, delete, clear completed, drag reorder, list add/rename/delete). The undo button in the form row restores the previous snapshot; `Ctrl/Cmd+Z` does the same on desktop.
+
+- 50 steps deep, one tap = one change
+- In-memory only: reloading the page clears the stack
+- No redo
+
+Note: the stack is per browser session. Undo restores the data snapshot and immediately saves it, so it also reverts the change on every other device.
 
 ## Environment Variables
 
