@@ -15,10 +15,13 @@ FROM alpine:3.21
 RUN apk add --no-cache su-exec
 
 COPY --from=build /out/dumbdo /usr/local/bin/dumbdo
-COPY public /app/public
-COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chown=568:568 public /app/public
+COPY --chown=568:568 scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+# Explicit modes: repo clones can carry 770 from a restrictive umask, which
+# leaves the non-root runtime user unable to read the script/binary/assets.
+RUN chmod 755 /usr/local/bin/dumbdo /usr/local/bin/docker-entrypoint.sh \
+ && chmod -R a+rX /app/public \
  && mkdir -p /app/data && chown 568:568 /app/data
 
 WORKDIR /app
